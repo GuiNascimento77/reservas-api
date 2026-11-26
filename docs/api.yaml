@@ -1,0 +1,149 @@
+openapi: 3.1.0
+info:
+  title: Reservas de salas
+  version: 0.1.0
+  description: API de demonstração local para horários fixos de 30 minutos, sem autenticação.
+servers:
+  - url: http://127.0.0.1:3000/api/v1
+paths:
+  /availability:
+    get:
+      operationId: listAvailability
+      summary: Lista os horários livres de um dia
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Dia civil no fuso America/Sao_Paulo.
+          schema: { type: string, format: date }
+          example: '2099-07-10'
+      responses:
+        '200':
+          description: Horários livres ordenados por horário de início. Vazio se nenhum estiver disponível.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [date, timeZone, slots]
+                properties:
+                  date: { type: string, format: date }
+                  timeZone: { const: America/Sao_Paulo }
+                  slots:
+                    type: array
+                    items: { $ref: '#/components/schemas/Slot' }
+              example:
+                date: '2099-07-10'
+                timeZone: America/Sao_Paulo
+                slots:
+                  - id: 20000000-0000-4000-8000-000000000001
+                    room: { id: 10000000-0000-4000-8000-000000000001, name: Sala Horizonte }
+                    startsAt: '2099-07-10T12:00:00.000Z'
+                    endsAt: '2099-07-10T12:30:00.000Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /reservations:
+    post:
+      operationId: createReservation
+      summary: Reserva um horário livre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slotId]
+              properties:
+                slotId: { $ref: '#/components/schemas/Id' }
+            example: { slotId: 20000000-0000-4000-8000-000000000001 }
+      responses:
+        '201':
+          description: Reserva criada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reservation' }
+              example:
+                id: 30000000-0000-4000-8000-000000000001
+                slotId: 20000000-0000-4000-8000-000000000001
+                createdAt: '2099-07-09T13:45:00.000Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: O horário já tem uma reserva ativa.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example:
+                error:
+                  code: SLOT_ALREADY_RESERVED
+                  message: Este horário já está reservado.
+        '415':
+          description: Tipo de conteúdo diferente de application/json.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /reservations/{id}:
+    delete:
+      operationId: cancelReservation
+      summary: Cancela uma reserva sem apagar seu histórico
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da reserva, não do horário.
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '204': { description: 'Reserva cancelada ou já cancelada. Sem corpo.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+components:
+  schemas:
+    Id: { type: string, format: uuid }
+    Slot:
+      type: object
+      required: [id, room, startsAt, endsAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        room:
+          type: object
+          required: [id, name]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    Reservation:
+      type: object
+      required: [id, slotId, createdAt]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        slotId: { $ref: '#/components/schemas/Id' }
+        createdAt: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+  responses:
+    BadRequest:
+      description: Data inválida, ID inválido ou corpo JSON inválido.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Horário ou reserva não encontrados.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InternalError:
+      description: Erro interno.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
