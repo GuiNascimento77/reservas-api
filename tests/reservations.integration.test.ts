@@ -5,7 +5,12 @@ import { createApp } from '../src/app';
 import { openDatabase } from '../src/db';
 import { reservations, rooms, slots } from '../src/schema';
 
-const { db, close } = openDatabase(process.env.TEST_DATABASE_URL);
+const testUrl = process.env.TEST_DATABASE_URL;
+const target = testUrl ? URL.parse(testUrl) : null;
+if (!target || !['postgres:', 'postgresql:'].includes(target.protocol) || !/^\/[a-z0-9_]+_test$/i.test(target.pathname) || target.search || target.hash) {
+  throw new Error('TEST_DATABASE_URL deve apontar para um banco dedicado com nome terminado em _test, sem parâmetros na URL.');
+}
+const { db, close } = openDatabase(testUrl);
 const roomId = crypto.randomUUID();
 const firstSlot = crypto.randomUUID();
 const contestedSlot = crypto.randomUUID();
